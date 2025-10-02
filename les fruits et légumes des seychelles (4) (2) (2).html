@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quiz "Questions pour l'Archipel"</title>
+    <!-- Chargement de Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Configuration de Tailwind pour le thème -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary': 'var(--color-primary, #10b981)', // emerald-500
+                        'primary-dark': 'var(--color-primary-dark, #059669)', // emerald-600
+                        'secondary': 'var(--color-secondary, #3b82f6)', // blue-500
+                        'accent': 'var(--color-accent, #f97316)', // orange-500
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <!-- Définition des variables CSS pour un thème moderne -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        :root {
+            --color-primary: #10b981; /* Émeraude */
+            --color-primary-dark: #059669;
+            --color-bg: #f3f4f6; /* Gris clair */
+            --color-card-bg: #ffffff; /* Blanc */
+            --color-text: #1f2937; /* Gris foncé */
+        }
+        body {
+            background-color: var(--color-bg);
+            color: var(--color-text);
+            font-family: 'Inter', sans-serif;
+            min-height: 100vh;
+        }
+        .scrollable-list {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .shadow-primary {
+            box-shadow: 0 4px 14px 0 rgba(16, 185, 129, 0.3);
+        }
+    </style>
+
+    <!-- Chargement de React, ReactDOM et Babel -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Chargement de Canvas-Confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.0/dist/confetti.browser.min.js"></script>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // =================================================================
+        // 1. DATA AND CONSTANTS
+        // =================================================================
+        const { useState, useEffect, useRef, useMemo, useCallback } = React;
+
+        const LOCAL_STORAGE_KEY = 'seychellesQuizCustomQuestions';
+        const TIME_PER_QUESTION = 15; // seconds
+        const AUDIO_CONTEXT = new (window.AudioContext || window.webkitAudioContext)();
+        
+        // Structure de données simulée pour les questions par défaut (Seychelles A1 Fruits/Légumes)
+        const DEFAULT_QUESTIONS_DATA = [
+            { id: 'd-1', unit: 'Fruits Rouges', question: "Quel fruit est souvent appelé 'Pomme d'amour' aux Seychelles ?", options: ["Ananas", "Avocat", "Mangue", "Tomate"], answerIndex: 3 },
+            { id: 'd-2', unit: 'Légumes Racines', question: "Quelle racine est la base du plat 'Ladob' ?", options: ["Carotte", "Manioc (Manyok)", "Pomme de terre", "Oignon"], answerIndex: 1 },
+            { id: 'd-3', unit: 'Fruits Tropicaux', question: "Le 'Bouton Coco' fait référence à quel type de fruit ?", options: ["Noix de Coco immature", "Goyave", "Fruit à pain", "Litchi"], answerIndex: 0 },
+            { id: 'd-4', unit: 'Aromates', question: "Quelle herbe aromatique donne son nom au thé local 'Enfleurage' ?", options: ["Basilic", "Citronnelle (Sitronnel)", "Menthe", "Persil"], answerIndex: 1 },
+            { id: 'd-5', unit: 'Légumes Verts', question: "Quel légume vert local est souvent utilisé pour faire des chips séchées ?", options: ["Aubergine", "Gombo", "Chou", "Mouroum"], answerIndex: 3 },
+            { id: 'd-6', unit: 'Fruits Tropicaux', question: "Quel fruit a souvent une forme de cœur et est aussi appelé 'Corossol' ?", options: ["Sapotille", "Kouler (Bilimbi)", "Zannana (Ananas)", "Zat (Cœur de bœuf)"], answerIndex: 3 },
+            { id: 'd-7', unit: 'Légumes-Feuilles', question: "Le 'Kalou' se réfère aux feuilles de quel arbre très commun ?", options: ["Vacoas", "Manguier", "Calbasse", "Moringa (Mouroum)"], answerIndex: 3 },
+            { id: 'd-8', unit: 'Fruits Rouges', question: "Quel est le nom créole pour la papaye ?", options: ["Frigates", "Dendelion", "Pompelmous", "Papay"], answerIndex: 3 },
+            { id: 'd-9', unit: 'Légumes Racines', question: "Qu'est-ce que le 'Patat dou' ?", options: ["Patate douce", "Haricot", "Citrouille", "Concombre"], answerIndex: 0 },
+            { id: 'd-10', unit: 'Aromates', question: "Pour quel plat utilise-t-on traditionnellement beaucoup de 'kari' (curry powder) ?", options: ["Soupe de poisson", "Rougaille", "Cari de chauve-souris", "Salade de chou"], answerIndex: 2 },
+            // Remplissage des unités
+            { id: 'd-11', unit: 'Fruits Rouges', question: "Quel petit fruit rouge est similaire à la cerise ?", options: ["Jamalac", "Barao (Banane)", "Tamarind", "Ambarella"], answerIndex: 0 },
+            { id: 'd-12', unit: 'Légumes Racines', question: "Le 'Yams' est un autre nom pour quel légume-racine ?", options: ["Taro (Dachine)", "Chayotte", "Manioc", "Gingembre"], answerIndex: 0 },
+            { id: 'd-13', unit: 'Fruits Tropicaux', question: "Le fruit qui sent le plus mauvais et qui est interdit dans certains hôtels est le... ?", options: ["Mangoustan", "Durian", "Jackfruit", "Rambutan"], answerIndex: 1 },
+            { id: 'd-14', unit: 'Aromates', question: "Quelle feuille est essentielle pour donner la saveur créole au poisson grillé ?", options: ["Thym", "Laurier", "Feuille de curry", "Romarin"], answerIndex: 2 },
+            { id: 'd-15', unit: 'Légumes Verts', question: "Qu'est-ce que le 'Bringele' ?", options: ["Chou-fleur", "Aubergine", "Courgette", "Cresson"], answerIndex: 1 },
+            { id: 'd-16', unit: 'Fruits Tropicaux', question: "Le fruit connu sous le nom de 'Bilimbi' est très... ?", options: ["Sucré", "Acide", "Neutre", "Amer"], answerIndex: 1 },
+            { id: 'd-17', unit: 'Légumes-Feuilles', question: "Quel légume vert feuillu est la base de la salade 'Millionaire's Salad' (palmier) ?", options: ["Cœur de Palmier", "Épinard", "Laitue", "Feuille de manioc"], answerIndex: 0 },
+            { id: 'd-18', unit: 'Fruits Rouges', question: "Quel fruit peut être consommé vert (comme légume) ou mûr (comme fruit) ?", options: ["Piment", "Avocat", "Fruit à pain", "Mangue"], answerIndex: 3 },
+            { id: 'd-19', unit: 'Légumes Racines', question: "Le 'Dachine' est-il un type de pomme de terre ?", options: ["Oui", "Non, c'est un fruit", "Non, c'est un taro", "Non, c'est un haricot"], answerIndex: 2 },
+            { id: 'd-20', unit: 'Aromates', question: "Le 'Piment Cabri' est connu pour son... ?", options: ["Parfum floral", "Goût sucré", "Manque de piquant", "Extrême piquant"], answerIndex: 3 },
+        ];
+
+        // =================================================================
+        // 2. UTILITY FUNCTIONS
+        // =================================================================
+
+        /**
+         * Shuffles an array in place using the Fisher-Yates algorithm.
+         * @param {Array<Object>} array The array to shuffle.
+         * @returns {Array<Object>} The shuffled array.
+         */
+        const shuffleArray = (array) => {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        };
+
+        /**
+         * Creates a simple sine wave tone using the Web Audio API.
+         * @param {number} frequency Frequency in Hz.
+         * @param {number} duration Duration in seconds.
+         * @param {number} volume Volume (0.0 to 1.0).
+         */
+        const playTone = (frequency, duration, volume = 0.5) => {
+            // Check if audio is muted
+            const isMuted = localStorage.getItem('isMuted') === 'true';
+            if (isMuted) return;
+
+            try {
+                const oscillator = AUDIO_CONTEXT.createOscillator();
+                const gainNode = AUDIO_CONTEXT.createGain();
+
+                oscillator.type = 'sine';
+                oscillator.frequency.setValueAtTime(frequency, AUDIO_CONTEXT.currentTime);
+
+                gainNode.gain.setValueAtTime(volume, AUDIO_CONTEXT.currentTime);
+
+                // Connect nodes
+                oscillator.connect(gainNode);
+                gainNode.connect(AUDIO_CONTEXT.destination);
+
+                // Start and stop
+                oscillator.start();
+                oscillator.stop(AUDIO_CONTEXT.currentTime + duration);
+            } catch (error) {
+                console.error("Audio playback error:", error);
+            }
+        };
+
+        /** Plays a success tone. */
+        const playSuccess = () => playTone(660, 0.1, 0.8);
+        /** Plays a failure tone. */
+        const playFailure = () => playTone(150, 0.5, 0.6);
+        /** Plays a question end/timeout tone. */
+        const playTimeout = () => playTone(220, 0.2, 0.4);
+
+        /**
+         * Clears the audio buffer to prevent "The AudioContext was not allowed to start" error.
+         * Must be called after a user gesture (e.g., button click).
+         */
+        const ensureAudioContext = () => {
+            if (AUDIO_CONTEXT.state === 'suspended') {
+                AUDIO_CONTEXT.resume();
+            }
+        };
+
+        // =================================================================
+        // 3. COMPONENTS
+        // =================================================================
+
+        /**
+         * Main Application Component. Manages the global view state (Editor vs Game).
+         */
+        const App = () => {
+            const [view, setView] = useState('menu'); // 'menu', 'game', 'editor'
+            const [isMuted, setIsMuted] = useState(() => localStorage.getItem('isMuted') === 'true');
+
+            // Toggle mute and store in localStorage
+            const toggleMute = () => {
+                const newMuteState = !isMuted;
+                setIsMuted(newMuteState);
+                localStorage.setItem('isMuted', newMuteState);
+            };
+
+            // Effect pour synchroniser l'état initial du son
+            useEffect(() => {
+                // Ensure the AUDIO_CONTEXT is ready on user interaction
+                const handleUserGesture = () => {
+                    ensureAudioContext();
+                    document.removeEventListener('click', handleUserGesture);
+                };
+                document.addEventListener('click', handleUserGesture);
+
+                return () => {
+                    document.removeEventListener('click', handleUserGesture);
+                };
+            }, []);
+
+            const renderView = () => {
+                switch (view) {
+                    case 'editor':
+                        return <QuestionEditor onBack={() => setView('menu')} />;
+                    case 'game':
+                        return <Game onBack={() => setView('menu')} isMuted={isMuted} toggleMute={toggleMute} />;
+                    case 'menu':
+                    default:
+                        return <MainMenu setView={setView} isMuted={isMuted} toggleMute={toggleMute} />;
+                }
+            };
+
+            return (
+                <div className="p-4 sm:p-8 min-h-screen flex justify-center items-start pt-10">
+                    <div className="w-full max-w-4xl bg-white p-6 sm:p-10 rounded-xl shadow-2xl">
+                        {renderView()}
+                    </div>
+                </div>
+            );
+        };
+
+        /**
+         * Main Menu Component.
+         */
+        const MainMenu = ({ setView, isMuted, toggleMute }) => (
+            <div className="text-center space-y-8">
+                <h1 className="text-4xl font-extrabold text-primary-dark mb-4 border-b-4 border-primary pb-2">
+                    Questions pour l'Archipel
+                </h1>
+                <p className="text-lg text-gray-600">
+                    Testez vos connaissances en français A1 sur les fruits et légumes des Seychelles.
+                </p>
+                <div className="flex flex-col sm:flex-row justify-center gap-6 pt-4">
+                    <button
+                        onClick={() => { ensureAudioContext(); setView('game'); }}
+                        className="flex-1 px-8 py-4 bg-primary text-white font-bold rounded-lg hover:bg-primary-dark transition duration-300 transform hover:scale-[1.02] shadow-primary text-xl"
+                    >
+                        Démarrer le Quiz
+                    </button>
+                    <button
+                        onClick={() => setView('editor')}
+                        className="flex-1 px-8 py-4 bg-secondary text-white font-bold rounded-lg hover:bg-blue-600 transition duration-300 transform hover:scale-[1.02] text-xl"
+                    >
+                        Éditeur de Questions
+                    </button>
+                </div>
+                <div className="pt-8">
+                     <button
+                        onClick={toggleMute}
+                        className="text-gray-500 hover:text-primary transition-colors text-sm"
+                        title={isMuted ? "Activer le son" : "Couper le son"}
+                    >
+                        {isMuted ? '🔇 Son Coupé' : '🔊 Son Actif'}
+                    </button>
+                </div>
+            </div>
+        );
+
+        /**
+         * Component for creating, editing, and managing custom questions.
+         */
+        const QuestionEditor = ({ onBack }) => {
+            const [questions, setQuestions] = useState([]);
+            const [form, setForm] = useState({ id: null, unit: '', question: '', options: ['', '', '', ''], answerIndex: 0 });
+            const [message, setMessage] = useState('');
+
+            // Load questions from localStorage on mount
+            useEffect(() => {
+                const stored = localStorage.getItem(LOCAL_STORAGE_KEY);
+                if (stored) {
+                    try {
+                        setQuestions(JSON.parse(stored));
+                    } catch (e) {
+                        console.error("Error parsing questions from localStorage:", e);
+                    }
+                }
+            }, []);
+
+            // Save questions to localStorage whenever they change
+            useEffect(() => {
+                localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(questions));
+            }, [questions]);
+
+            const handleChange = (e) => {
+                const { name, value } = e.target;
+                setForm(prev => ({ ...prev, [name]: value }));
+            };
+
+            const handleOptionChange = (index, value) => {
+                const newOptions = [...form.options];
+                newOptions[index] = value;
+                setForm(prev => ({ ...prev, options: newOptions }));
+            };
+
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                if (!form.question || form.options.some(opt => !opt)) {
+                    setMessage("Veuillez remplir la question et les 4 options.");
+                    return;
+                }
+
+                const newQuestion = {
+                    id: form.id || Date.now().toString(),
+                    unit: form.unit || 'Personnalisée',
+                    question: form.question,
+                    options: form.options,
+                    answerIndex: parseInt(form.answerIndex, 10),
+                };
+
+                if (form.id) {
+                    // Update existing
+                    setQuestions(prev => prev.map(q => q.id === form.id ? newQuestion : q));
+                } else {
+                    // Add new
+                    setQuestions(prev => [...prev, newQuestion]);
+                }
+                
+                // Reset form
+                setForm({ id: null, unit: '', question: '', options: ['', '', '', ''], answerIndex: 0 });
+                setMessage(form.id ? "Question modifiée avec succès !" : "Question ajoutée avec succès !");
+                setTimeout(() => setMessage(''), 3000);
+            };
+
+            const handleEdit = (question) => {
+                setForm(question);
+            };
+
+            const handleDelete = (id) => {
+                if (window.confirm("Êtes-vous sûr de vouloir supprimer cette question ?")) {
+                    setQuestions(prev => prev.filter(q => q.id !== id));
+                    setMessage("Question supprimée.");
+                    setTimeout(() => setMessage(''), 3000);
+                }
+            };
+
+            const handleExport = () => {
+                const dataStr = JSON.stringify(questions, null, 2);
+                const dataUri = 'data:application/json;charset=utf-8,'+ encodeURIComponent(dataStr);
+                
+                const exportFileDefaultName = 'quiz_questions_export.json';
+                
+                let linkElement = document.createElement('a');
+                linkElement.setAttribute('href', dataUri);
+                linkElement.setAttribute('download', exportFileDefaultName);
+                linkElement.click();
+            };
+
+            const handleImport = (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    try {
+                        const importedQuestions = JSON.parse(event.target.result);
+                        if (Array.isArray(importedQuestions) && importedQuestions.every(q => q.question && Array.isArray(q.options) && q.options.length === 4 && typeof q.answerIndex === 'number')) {
+                            // Simple structure validation
+                            const validatedQuestions = importedQuestions.map(q => ({
+                                id: q.id || Date.now().toString() + Math.random(),
+                                unit: q.unit || 'Importée',
+                                question: q.question,
+                                options: q.options,
+                                answerIndex: q.answerIndex
+                            }));
+                            setQuestions(prev => [...prev, ...validatedQuestions]);
+                            setMessage(`${validatedQuestions.length} questions importées avec succès !`);
+                        } else {
+                            setMessage("Erreur: Le fichier JSON ne respecte pas la structure de questions attendue.");
+                        }
+                    } catch (error) {
+                        setMessage("Erreur lors de la lecture ou de l'analyse du fichier JSON.");
+                        console.error("Import error:", error);
+                    }
+                };
+                reader.readAsText(file);
+                // Clear file input to allow re-importing the same file
+                e.target.value = null;
+            };
+
+
+            return (
+                <div className="space-y-6">
+                    <h2 className="text-3xl font-bold text-secondary border-b-2 border-secondary pb-2">
+                        Créer & Gérer mes Questions
+                    </h2>
+
+                    {/* Messages de Feedback */}
+                    {message && (
+                        <div className="p-3 bg-primary/10 border border-primary text-primary-dark rounded-lg font-medium">
+                            {message}
+                        </div>
+                    )}
+
+                    {/* Formulaire d'Édition */}
+                    <div className="bg-gray-50 p-6 rounded-xl shadow-lg">
+                        <h3 className="text-xl font-semibold mb-4 text-gray-700">
+                            {form.id ? 'Modifier Question' : 'Ajouter une Nouvelle Question'}
+                        </h3>
+                        <form onSubmit={handleSubmit} className="space-y-4">
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700">Unité / Thème</label>
+                                <input
+                                    type="text"
+                                    name="unit"
+                                    value={form.unit}
+                                    onChange={handleChange}
+                                    placeholder="Ex: Fruits tropicaux, Mots A1"
+                                    className="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700">Question (texte en français)</label>
+                                <textarea
+                                    name="question"
+                                    value={form.question}
+                                    onChange={handleChange}
+                                    required
+                                    rows="2"
+                                    placeholder="Ex: Quel est le nom créole pour la papaye ?"
+                                    className="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border"
+                                ></textarea>
+                            </div>
+                            <div className="grid grid-cols-2 gap-4">
+                                {form.options.map((option, index) => (
+                                    <div key={index} className="flex items-center space-x-2 bg-white p-2 rounded-lg border">
+                                        <input
+                                            type="radio"
+                                            name="answerIndex"
+                                            value={index}
+                                            checked={form.answerIndex === index}
+                                            onChange={handleChange}
+                                            className="h-4 w-4 text-primary focus:ring-primary"
+                                        />
+                                        <input
+                                            type="text"
+                                            value={option}
+                                            onChange={(e) => handleOptionChange(index, e.target.value)}
+                                            required
+                                            placeholder={`Option ${index + 1}`}
+                                            className="block w-full rounded-md border-none p-1 focus:outline-none"
+                                        />
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="flex justify-end space-x-3">
+                                <button
+                                    type="submit"
+                                    className="px-4 py-2 bg-primary text-white font-bold rounded-lg hover:bg-primary-dark transition duration-150"
+                                >
+                                    {form.id ? 'Sauvegarder les Modifications' : 'Ajouter la Question'}
+                                </button>
+                                {form.id && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setForm({ id: null, unit: '', question: '', options: ['', '', '', ''], answerIndex: 0 })}
+                                        className="px-4 py-2 bg-gray-400 text-white rounded-lg hover:bg-gray-500 transition duration-150"
+                                    >
+                                        Annuler
+                                    </button>
+                                )}
+                            </div>
+                        </form>
+                    </div>
+
+                    {/* Liste et Actions */}
+                    <div className="flex justify-between items-center my-4">
+                        <h3 className="text-2xl font-semibold text-gray-700">
+                            Questions Personnalisées ({questions.length})
+                        </h3>
+                        <div className="space-x-2">
+                            <button
+                                onClick={handleExport}
+                                className="px-3 py-1 bg-accent text-white rounded-lg hover:bg-orange-600 transition"
+                            >
+                                Exporter (.json)
+                            </button>
+                            <label className="px-3 py-1 bg-secondary text-white rounded-lg hover:bg-blue-600 transition cursor-pointer">
+                                Importer (.json)
+                                <input type="file" accept=".json" onChange={handleImport} className="hidden" />
+                            </label>
+                        </div>
+                    </div>
+
+                    {/* Liste des Questions */}
+                    <div className="scrollable-list bg-white rounded-xl shadow p-4 border border-gray-200">
+                        {questions.length === 0 ? (
+                            <p className="text-center text-gray-500 py-4">Aucune question personnalisée pour l'instant.</p>
+                        ) : (
+                            <ul className="divide-y divide-gray-200">
+                                {questions.map((q) => (
+                                    <li key={q.id} className="py-3 flex justify-between items-center text-sm">
+                                        <div className="flex-1 pr-4">
+                                            <p className="font-medium text-gray-800">{q.question}</p>
+                                            <p className="text-xs text-gray-500">Unité: {q.unit} | Réponse: <span className="text-primary font-bold">{q.options[q.answerIndex]}</span></p>
+                                        </div>
+                                        <div className="space-x-2">
+                                            <button onClick={() => handleEdit(q)} className="text-secondary hover:text-blue-700 text-xs font-semibold">
+                                                Modifier
+                                            </button>
+                                            <button onClick={() => handleDelete(q.id)} className="text-red-500 hover:text-red-700 text-xs font-semibold">
+                                                Supprimer
+                                            </button>
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+
+                    <button
+                        onClick={onBack}
+                        className="mt-6 px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition"
+                    >
+                        &larr; Retour au Menu Principal
+                    </button>
+                </div>
+            );
+        };
+
+        /**
+         * Main Game Component. Manages the game flow.
+         */
+        const Game = ({ onBack, isMuted, toggleMute }) => {
+            const [gameState, setGameState] = useState('modeSelection'); // 'modeSelection', 'unitSelection', 'playing', 'finished', 'paused'
+            const [mode, setMode] = useState(null); // 'solo', 'competition'
+            const [questionsData, setQuestionsData] = useState([]); // All available questions
+            const [gameQuestions, setGameQuestions] = useState([]); // Questions for the current game
+            const [customQuestions, setCustomQuestions] = useState([]); // Custom questions from editor
+
+            // Game Session State
+            const [score1, setScore1] = useState(0);
+            const [score2, setScore2] = useState(0); // Only used in 'competition'
+            const [activePlayer, setActivePlayer] = useState(1); // 1 or 2
+            const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+            const [timeRemaining, setTimeRemaining] = useState(TIME_PER_QUESTION);
+            const [selectedAnswerIndex, setSelectedAnswerIndex] = useState(null);
+            const [isCheckingAnswer, setIsCheckingAnswer] = useState(false);
+            const timerRef = useRef(null);
+
+            const currentQuestion = gameQuestions[currentQuestionIndex];
+            const totalQuestions = gameQuestions.length;
+            
+            // --- DATA LOADING EFFECT ---
+            useEffect(() => {
+                // Simulate fetching default data
+                const loadDefaultData = new Promise(resolve => {
+                    setTimeout(() => resolve(DEFAULT_QUESTIONS_DATA), 500);
+                });
+
+                loadDefaultData.then(data => {
+                    setQuestionsData(data);
+                });
+
+                // Load custom data from local storage
+                const stored = localStorage.getItem(LOCAL_STORAGE_KEY);
+                if (stored) {
+                    try {
+                        setCustomQuestions(JSON.parse(stored));
+                    } catch (e) {
+                        console.error("Error loading custom questions:", e);
+                    }
+                }
+            }, []);
+
+            // --- TIMER LOGIC ---
+            useEffect(() => {
+                if (gameState === 'playing' && !isCheckingAnswer) {
+                    timerRef.current = setInterval(() => {
+                        setTimeRemaining(prevTime => {
+                            if (prevTime <= 1) {
+                                clearInterval(timerRef.current);
+                                handleAnswer(null); // Timeout
+                                playTimeout();
+                                return 0;
+                            }
+                            return prevTime - 1;
+                        });
+                    }, 1000);
+                }
+
+                // Cleanup function
+                return () => {
+                    clearInterval(timerRef.current);
+                };
+            }, [gameState, isCheckingAnswer]);
+
+
+            // --- GAME HANDLERS ---
+            
+            // Function to determine the points awarded based on time remaining
+            const getPoints = useCallback((time) => {
+                if (time > 10) return 15; // Quick answer
+                if (time > 5) return 12;
+                return 10; // Slow/last second answer
+            }, []);
+
+            // Main answer processing logic
+            const handleAnswer = useCallback((selectedIndex) => {
+                clearInterval(timerRef.current);
+                setIsCheckingAnswer(true);
+                setSelectedAnswerIndex(selectedIndex);
+
+                const correctIndex = currentQuestion.answerIndex;
+                const isCorrect = selectedIndex !== null && selectedIndex === correctIndex;
+                let awardedPoints = 0;
+
+                if (isCorrect) {
+                    awardedPoints = getPoints(timeRemaining);
+                    playSuccess();
+                    
+                    if (activePlayer === 1) {
+                        setScore1(s => s + awardedPoints);
+                    } else if (activePlayer === 2) {
+                        setScore2(s => s + awardedPoints);
+                    }
+                } else if (selectedIndex !== null) {
+                    playFailure();
+                }
+
+                // Short delay to show feedback (green/red buttons)
+                setTimeout(() => {
+                    setIsCheckingAnswer(false);
+                    setSelectedAnswerIndex(null); // Clear selection state
+
+                    const nextIndex = currentQuestionIndex + 1;
+                    if (nextIndex < totalQuestions) {
+                        setCurrentQuestionIndex(nextIndex);
+                        setTimeRemaining(TIME_PER_QUESTION);
+                        
+                        // Switch player in Competition mode
+                        if (mode === 'competition') {
+                            setActivePlayer(p => (p === 1 ? 2 : 1));
+                        }
+                    } else {
+                        // Game Over
+                        setGameState('finished');
+                    }
+                }, 1500); // 1.5 seconds delay for visual feedback
+
+            }, [currentQuestion, currentQuestionIndex, totalQuestions, activePlayer, mode, timeRemaining, getPoints]);
+
+
+            const startGame = (selectedQuestions) => {
+                setGameQuestions(shuffleArray(selectedQuestions));
+                setScore1(0);
+                setScore2(0);
+                setActivePlayer(1);
+                setCurrentQuestionIndex(0);
+                setTimeRemaining(TIME_PER_QUESTION);
+                setGameState('playing');
+            };
+
+            const resetGame = () => {
+                setGameState('modeSelection');
+                setGameQuestions([]);
+            }
+
+            // --- Game Sub-Screens ---
+
+            const renderModeSelection = () => (
+                <div className="text-center space-y-6">
+                    <h2 className="text-3xl font-bold text-primary">Sélection du Mode de Jeu</h2>
+                    <p className="text-gray-600">Choisissez si vous voulez jouer seul ou défier un ami.</p>
+                    <div className="flex flex-col sm:flex-row justify-center gap-6 pt-4">
+                        <button
+                            onClick={() => { setMode('solo'); setGameState('unitSelection'); }}
+                            className="flex-1 px-6 py-3 bg-secondary text-white font-semibold rounded-lg hover:bg-blue-600 transition"
+                        >
+                            Mode Solo (Contre la Montre)
+                        </button>
+                        <button
+                            onClick={() => { setMode('competition'); setGameState('unitSelection'); }}
+                            className="flex-1 px-6 py-3 bg-accent text-white font-semibold rounded-lg hover:bg-orange-600 transition"
+                        >
+                            Mode Compétition (2 Joueurs)
+                        </button>
+                    </div>
+                </div>
+            );
+
+            const renderUnitSelection = () => {
+                const uniqueUnits = [...new Set(questionsData.map(q => q.unit))];
+                
+                const handleUnitSelection = (unitName) => {
+                    const unitQuestions = questionsData.filter(q => q.unit === unitName);
+                    startGame(unitQuestions);
+                };
+
+                return (
+                    <div className="space-y-6">
+                        <h2 className="text-3xl font-bold text-primary text-center">Sélection du Contenu</h2>
+                        <p className="text-center text-gray-600">Jouer avec les questions par défaut (20 questions par unité).</p>
+                        
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                            <button
+                                onClick={() => startGame(questionsData)}
+                                className="p-4 bg-primary/10 border-2 border-primary text-primary-dark font-bold rounded-lg hover:bg-primary/20 transition"
+                            >
+                                Toutes les Questions ({questionsData.length})
+                            </button>
+                            {uniqueUnits.map(unit => (
+                                <button
+                                    key={unit}
+                                    onClick={() => handleUnitSelection(unit)}
+                                    className="p-4 bg-gray-100 border border-gray-300 text-gray-800 font-medium rounded-lg hover:bg-gray-200 transition"
+                                >
+                                    Unité : {unit}
+                                </button>
+                            ))}
+                        </div>
+
+                        <div className="pt-6 border-t mt-6 border-gray-200">
+                            <h3 className="text-xl font-bold text-secondary mb-3">Vos Questions Personnalisées</h3>
+                            {customQuestions.length > 0 ? (
+                                <button
+                                    onClick={() => startGame(customQuestions)}
+                                    className="w-full p-4 bg-secondary/10 border-2 border-secondary text-secondary font-bold rounded-lg hover:bg-secondary/20 transition"
+                                >
+                                    Jouer avec Mes Questions ({customQuestions.length})
+                                </button>
+                            ) : (
+                                <p className="text-center text-gray-500 italic">
+                                    Vous n'avez pas encore créé de questions personnalisées.
+                                </p>
+                            )}
+                        </div>
+                        
+                        <button onClick={resetGame} className="mt-6 px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition">
+                            &larr; Retour aux Modes
+                        </button>
+                    </div>
+                );
+            };
+
+            const renderPlayingScreen = () => {
+                if (!currentQuestion) return null;
+
+                const scoreText = mode === 'solo' 
+                    ? `Score: ${score1}` 
+                    : `J1: ${score1} | J2: ${score2}`;
+
+                const timerPercentage = (timeRemaining / TIME_PER_QUESTION) * 100;
+
+                const getButtonClasses = (index) => {
+                    let base = "w-full text-left p-4 rounded-lg font-semibold transition duration-200 shadow-md";
+                    
+                    if (isCheckingAnswer) {
+                        // Feedback display
+                        if (index === currentQuestion.answerIndex) {
+                            base += " bg-green-500 text-white transform scale-105 shadow-green-500/50";
+                        } else if (index === selectedAnswerIndex) {
+                            base += " bg-red-500 text-white transform scale-95 opacity-80 shadow-red-500/50";
+                        } else {
+                            base += " bg-gray-300 text-gray-700 opacity-50 cursor-not-allowed";
+                        }
+                    } else {
+                        // Normal play state
+                        base += " bg-gray-100 text-gray-800 hover:bg-gray-200 hover:scale-[1.01] active:scale-[0.99]";
+                    }
+                    return base;
+                };
+
+                return (
+                    <div className="space-y-6">
+                        {/* Header & Controls */}
+                        <div className="flex justify-between items-center pb-4 border-b border-gray-200">
+                            <button onClick={() => setGameState('paused')} className="text-gray-500 hover:text-accent transition">
+                                ⏸️ Pause
+                            </button>
+                            <button onClick={toggleMute} className="text-gray-500 hover:text-primary transition">
+                                {isMuted ? '🔇' : '🔊'} Mute
+                            </button>
+                            <button onClick={resetGame} className="text-red-500 hover:text-red-700 transition">
+                                Menu &times;
+                            </button>
+                        </div>
+                        
+                        {/* Score & Player */}
+                        <div className="flex justify-between items-center text-xl font-bold">
+                            <span className="text-gray-700">{scoreText}</span>
+                            {mode === 'competition' && (
+                                <span className={`p-2 rounded-full font-extrabold ${activePlayer === 1 ? 'bg-blue-200 text-blue-700' : 'bg-orange-200 text-orange-700'}`}>
+                                    Joueur {activePlayer} : C'est votre tour !
+                                </span>
+                            )}
+                        </div>
+
+                        {/* Progress Bar */}
+                        <div className="flex items-center space-x-4 text-sm font-semibold text-gray-600">
+                            <span className="w-20">Question {currentQuestionIndex + 1}/{totalQuestions}</span>
+                            <div className="flex-1 bg-gray-200 rounded-full h-3">
+                                <div 
+                                    className="h-3 bg-primary rounded-full transition-all duration-300" 
+                                    style={{ width: `${((currentQuestionIndex + 1) / totalQuestions) * 100}%` }}
+                                ></div>
+                            </div>
+                        </div>
+
+                        {/* Timer */}
+                        <div className="relative h-4 bg-gray-200 rounded-full shadow-inner">
+                            <div 
+                                className={`h-4 rounded-full transition-all duration-1000 ${timerPercentage > 50 ? 'bg-primary' : timerPercentage > 20 ? 'bg-accent' : 'bg-red-500'}`} 
+                                style={{ width: `${timerPercentage}%` }}
+                            ></div>
+                            <span className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-xs font-bold text-white drop-shadow-md">
+                                {timeRemaining}s
+                            </span>
+                        </div>
+                        
+                        {/* Question Card */}
+                        <div className="bg-primary/5 p-6 rounded-xl border-l-4 border-primary shadow-lg">
+                            <p className="text-2xl font-extrabold text-gray-800">
+                                {currentQuestion.question}
+                            </p>
+                            <span className="text-sm text-gray-500 mt-1 block">Unité: {currentQuestion.unit}</span>
+                        </div>
+
+                        {/* Answers Grid */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4">
+                            {currentQuestion.options.map((option, index) => (
+                                <button
+                                    key={index}
+                                    onClick={() => handleAnswer(index)}
+                                    disabled={isCheckingAnswer}
+                                    className={getButtonClasses(index)}
+                                >
+                                    <span className="text-primary-dark mr-3 font-extrabold">{String.fromCharCode(65 + index)}.</span> {option}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                );
+            };
+
+            const renderFinishedScreen = () => {
+                let winnerMessage = '';
+                let confettiColor = ['#10b981', '#3b82f6']; // Green/Blue
+
+                if (mode === 'solo') {
+                    winnerMessage = `Félicitations ! Vous avez terminé le quiz avec un score final de ${score1} points !`;
+                } else {
+                    if (score1 > score2) {
+                        winnerMessage = `Victoire du Joueur 1 (J1)! Score: ${score1} contre ${score2}.`;
+                        confettiColor = ['#3b82f6', '#10b981']; // Blue/Green
+                    } else if (score2 > score1) {
+                        winnerMessage = `Victoire du Joueur 2 (J2)! Score: ${score2} contre ${score1}.`;
+                        confettiColor = ['#f97316', '#10b981']; // Orange/Green
+                    } else {
+                        winnerMessage = `Égalité ! Vous avez tous les deux marqué ${score1} points.`;
+                        confettiColor = ['#f97316', '#3b82f6']; // Orange/Blue
+                    }
+                }
+
+                useEffect(() => {
+                    // Trigger confetti animation
+                    if (confetti) {
+                        confetti({
+                            particleCount: 200,
+                            spread: 180,
+                            origin: { y: 0.6 },
+                            colors: confettiColor,
+                            shapes: ['circle', 'square', 'star'],
+                        });
+                    }
+                }, []);
+
+                return (
+                    <div className="text-center space-y-8 p-6 bg-white rounded-xl">
+                        <h2 className="text-5xl font-extrabold text-primary drop-shadow-md">🎉 FIN DU QUIZ 🎉</h2>
+                        <p className="text-2xl font-semibold text-gray-700">
+                            {winnerMessage}
+                        </p>
+                        <div className="pt-4 flex flex-col sm:flex-row justify-center gap-4">
+                            <button
+                                onClick={resetGame}
+                                className="px-6 py-3 bg-primary text-white font-bold rounded-lg hover:bg-primary-dark transition duration-300 shadow-primary"
+                            >
+                                Rejouer
+                            </button>
+                            <button
+                                onClick={onBack}
+                                className="px-6 py-3 bg-gray-500 text-white font-bold rounded-lg hover:bg-gray-600 transition duration-300"
+                            >
+                                Retour au Menu Principal
+                            </button>
+                        </div>
+                    </div>
+                );
+            };
+
+            const renderPausedScreen = () => (
+                <div className="text-center space-y-8 p-6 bg-white rounded-xl">
+                    <h2 className="text-5xl font-extrabold text-accent drop-shadow-md">⏸️ JEU EN PAUSE</h2>
+                    <p className="text-xl font-semibold text-gray-700">
+                        Cliquez sur "Continuer" pour reprendre la question en cours.
+                    </p>
+                    <div className="pt-4 flex flex-col sm:flex-row justify-center gap-4">
+                        <button
+                            onClick={() => setGameState('playing')}
+                            className="px-6 py-3 bg-primary text-white font-bold rounded-lg hover:bg-primary-dark transition duration-300 shadow-primary"
+                        >
+                            Continuer le Jeu
+                        </button>
+                        <button
+                            onClick={resetGame}
+                            className="px-6 py-3 bg-gray-500 text-white font-bold rounded-lg hover:bg-gray-600 transition duration-300"
+                        >
+                            Abandonner et Revenir au Menu
+                        </button>
+                    </div>
+                </div>
+            );
+
+            // --- Main Render Switch ---
+            const renderGameContent = () => {
+                switch (gameState) {
+                    case 'modeSelection':
+                        return renderModeSelection();
+                    case 'unitSelection':
+                        return renderUnitSelection();
+                    case 'playing':
+                        return renderPlayingScreen();
+                    case 'finished':
+                        return renderFinishedScreen();
+                    case 'paused':
+                        return renderPausedScreen();
+                    default:
+                        return <button onClick={resetGame}>Démarrer</button>;
+                }
+            };
+
+            return (
+                <div className="w-full">
+                    {renderGameContent()}
+                </div>
+            );
+        };
+
+
+        // =================================================================
+        // 4. INITIALIZATION
+        // =================================================================
+
+        const container = document.getElementById('root');
+        const root = ReactDOM.createRoot(container);
+        root.render(<App />);
+    </script>
+</body>
+</html>
